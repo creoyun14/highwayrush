@@ -1,0 +1,905 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Highway Rush - 2D Araba Oyunu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f172a;
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            background-color: #334155;
+        }
+        @keyframes pulseFast {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+        .police-flash {
+            animation: pulseFast 0.4s infinite;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center relative bg-slate-950">
+
+    <!-- Oyun Canvas -->
+    <canvas id="gameCanvas" class="w-full h-full max-w-[500px] shadow-2xl"></canvas>
+
+    <!-- Üst HUD -->
+    <div id="hud" class="hidden fixed top-3 left-1/2 -translate-x-1/2 w-full max-w-[480px] px-4 flex justify-between items-start pointer-events-none z-20">
+        <div class="bg-slate-900/80 backdrop-blur border border-slate-700 rounded-xl px-3 py-2 shadow-lg">
+            <div class="text-xs text-slate-400">HIZ</div>
+            <div class="text-xl font-black text-amber-400"><span id="speedText">0</span> <span class="text-xs font-normal text-white">km/s</span></div>
+        </div>
+        <div class="flex flex-col items-center gap-1">
+            <div class="bg-slate-900/80 backdrop-blur border border-slate-700 rounded-xl px-4 py-1.5 shadow-lg text-center">
+                <div class="text-[10px] text-slate-400">SKOR</div>
+                <div class="text-lg font-black text-white" id="scoreText">0</div>
+            </div>
+            <div id="policeBadge" class="hidden police-flash bg-red-600 text-white text-xs font-black px-3 py-1 rounded-full border-2 border-blue-400 shadow-lg">
+                🚨 POLİS PEŞİNDE!
+            </div>
+        </div>
+        <div class="bg-slate-900/80 backdrop-blur border border-slate-700 rounded-xl px-3 py-2 shadow-lg text-right">
+            <div class="text-xs text-slate-400">BAKİYE</div>
+            <div class="text-xl font-black text-emerald-400"><span id="moneyText">0</span>₺</div>
+        </div>
+    </div>
+
+    <!-- Makas / Bonus Mesajı -->
+    <div id="popupMsg" class="hidden fixed top-24 left-1/2 -translate-x-1/2 text-yellow-300 font-black text-xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] pointer-events-none z-20 text-center whitespace-nowrap">
+    </div>
+
+    <!-- Mobil Kontrol Butonları -->
+    <div id="mobileControls" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 w-full max-w-[460px] px-4 flex justify-between items-center z-20 pointer-events-none">
+        <div class="flex gap-2.5 pointer-events-auto">
+            <button id="btnLeft" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-900/75 border-2 border-slate-500 text-white text-2xl font-bold active:bg-amber-500 active:scale-95 transition">◀</button>
+            <button id="btnRight" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-900/75 border-2 border-slate-500 text-white text-2xl font-bold active:bg-amber-500 active:scale-95 transition">▶</button>
+        </div>
+        <div class="flex gap-2 pointer-events-auto items-center">
+            <button id="btnFlash" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-yellow-400/85 border-2 border-yellow-200 text-slate-950 text-[10px] sm:text-xs font-black active:bg-yellow-300 active:scale-95 transition shadow-lg">⚡<br>SEL</button>
+            <button id="btnBrake" class="w-12 h-14 sm:w-14 sm:h-16 rounded-2xl bg-red-600/75 border-2 border-red-400 text-white text-[10px] sm:text-xs font-black active:bg-red-500 active:scale-95 transition">FREN</button>
+            <button id="btnGas" class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-emerald-600/85 border-2 border-emerald-400 text-white text-xs font-black active:bg-emerald-500 active:scale-95 transition">GAZ</button>
+        </div>
+    </div>
+
+    <!-- ANA MENÜ & GARAJ -->
+    <div id="mainMenu" class="fixed inset-0 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 z-30">
+        <div class="w-full max-w-[440px] max-h-[92vh] overflow-y-auto bg-slate-900 border border-slate-700 rounded-3xl p-5 shadow-2xl">
+            <div class="text-center mb-4">
+                <h1 class="text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-red-500">HIGHWAY RUSH</h1>
+                <p class="text-xs text-slate-400 mt-1">Makas at, polisten kaç, efsane arabaları topla!</p>
+            </div>
+
+            <div class="flex justify-between items-center bg-slate-800 rounded-2xl px-4 py-2.5 mb-4 border border-slate-700">
+                <div>
+                    <div class="text-[10px] text-slate-400">TOPLAM PARA</div>
+                    <div class="text-lg font-black text-emerald-400" id="menuMoney">0₺</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] text-slate-400">EN YÜKSEK SKOR</div>
+                    <div class="text-lg font-black text-amber-400" id="menuHighScore">0</div>
+                </div>
+            </div>
+
+            <!-- Cihaz / Kontrol Seçimi (PC / Mobil) -->
+            <div class="mb-4">
+                <div class="text-xs font-bold text-slate-300 mb-2">KONTROL MODU</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="setPlatform('pc')" id="plat-pc" class="py-2 rounded-xl text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300">💻 PC (WASD / Ok)</button>
+                    <button onclick="setPlatform('mobile')" id="plat-mobile" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300">📱 MOBİL (Tuşlar)</button>
+                </div>
+            </div>
+
+            <!-- Trafik Yoğunluk Seçimi -->
+            <div class="mb-4">
+                <div class="text-xs font-bold text-slate-300 mb-2">TRAFİK YOĞUNLUĞU</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="setDifficulty('light')" id="diff-light" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300">HAFİF</button>
+                    <button onclick="setDifficulty('normal')" id="diff-normal" class="py-2 rounded-xl text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300">NORMAL</button>
+                    <button onclick="setDifficulty('chaos')" id="diff-chaos" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300">KAOS</button>
+                </div>
+            </div>
+
+            <!-- Gündüz / Gece Modu Seçimi -->
+            <div class="mb-4">
+                <div class="text-xs font-bold text-slate-300 mb-2">ZAMAN (ATMOSFER)</div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="setTimeMode('day')" id="mode-day" class="py-2 rounded-xl text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300">☀️ GÜNDÜZ</button>
+                    <button onclick="setTimeMode('night')" id="mode-night" class="py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300">🌙 GECE MODU</button>
+                </div>
+            </div>
+
+            <!-- Garaj / Arabalar -->
+            <div class="mb-4">
+                <div class="text-xs font-bold text-slate-300 mb-2">GARAJ (ARABALAR)</div>
+                <div id="carList" class="grid grid-cols-1 gap-2 max-h-52 overflow-y-auto pr-1"></div>
+            </div>
+
+            <button onclick="startGame()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 text-slate-950 font-black text-lg shadow-lg active:scale-95 transition">
+                OYNA
+            </button>
+        </div>
+    </div>
+
+    <!-- GAME OVER EKRANI -->
+    <div id="gameOverMenu" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+        <div class="w-full max-w-[360px] bg-slate-900 border border-slate-700 rounded-3xl p-6 text-center shadow-2xl">
+            <h2 id="gameOverTitle" class="text-3xl font-black text-red-500 mb-1">KAZA YAPTIN!</h2>
+            <p id="gameOverSubtitle" class="text-xs text-slate-400 mb-5">Dikkatli sür, makasları kaçırma!</p>
+
+            <div class="grid grid-cols-2 gap-3 mb-5">
+                <div class="bg-slate-800 rounded-2xl p-3 border border-slate-700">
+                    <div class="text-[10px] text-slate-400">SKOR</div>
+                    <div id="finalScore" class="text-xl font-black text-white">0</div>
+                </div>
+                <div class="bg-slate-800 rounded-2xl p-3 border border-slate-700">
+                    <div class="text-[10px] text-slate-400">KAZANILAN</div>
+                    <div id="finalMoney" class="text-xl font-black text-emerald-400">+0₺</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+                <button onclick="startGame()" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-base shadow-lg active:scale-95 transition">
+                    TEKRAR OYNA
+                </button>
+                <button onclick="openMenu()" class="w-full py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-600 active:scale-95 transition">
+                    GARAJA DÖN
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Araba Modelleri
+        const CARS = [
+            { id: 'sahin', name: 'Şahin Drift', price: 0, maxSpeed: 11, accel: 0.14, handling: 5.5, color: '#e2e8f0', accent: '#ef4444' },
+            { id: 'golf', name: 'Golf GTI', price: 500, maxSpeed: 13.5, accel: 0.18, handling: 6.5, color: '#3b82f6', accent: '#f8fafc' },
+            { id: 'mustang', name: 'Mustang GT', price: 1500, maxSpeed: 15.5, accel: 0.22, handling: 6.8, color: '#f59e0b', accent: '#0f172a' },
+            { id: 'rs6', name: 'Audi RS6', price: 3200, maxSpeed: 17, accel: 0.26, handling: 7.4, color: '#64748b', accent: '#ef4444' },
+            { id: 'porsche', name: 'Porsche 911 GT3', price: 6000, maxSpeed: 18.5, accel: 0.30, handling: 8.2, color: '#10b981', accent: '#facc15' },
+            { id: 'lambo', name: 'Lambo Huracan', price: 10000, maxSpeed: 20, accel: 0.34, handling: 8.6, color: '#f97316', accent: '#0f172a' },
+            { id: 'bugatti', name: 'Bugatti Chiron', price: 20000, maxSpeed: 22.5, accel: 0.40, handling: 9.0, color: '#1e3a8a', accent: '#38bdf8' }
+        ];
+
+        // Kayıtlı Veriler
+        let savedData;
+        try {
+            savedData = JSON.parse(localStorage.getItem('highwayRushSaveV3'));
+        } catch (e) {
+            savedData = null;
+        }
+        if (!savedData) {
+            savedData = {
+                money: 0,
+                highScore: 0,
+                owned: ['sahin'],
+                selected: 'sahin',
+                difficulty: 'normal',
+                timeMode: 'day',
+                platform: 'pc'
+            };
+        }
+        if (!savedData.platform) savedData.platform = 'pc';
+        if (!savedData.timeMode) savedData.timeMode = 'day';
+
+        function saveProgress() {
+            try {
+                localStorage.setItem('highwayRushSaveV3', JSON.stringify(savedData));
+            } catch (e) {}
+        }
+
+        // Oyun Değişkenleri
+        let gameState = 'menu'; // menu | playing | gameover
+        let roadWidth = 360;
+        let roadX = 0;
+        let laneCount = 4;
+        let laneWidth = 90;
+        let roadOffset = 0;
+
+        let player = { x: 0, y: 0, w: 42, h: 76, speed: 5, angle: 0, flashTimer: 0 };
+        let traffic = [];
+        let coins = [];
+        let speedSigns = [];
+        let police = { active: false, x: 0, y: 0, w: 44, h: 80, timer: 0, sirenTimer: 0 };
+
+        let score = 0;
+        let runMoney = 0;
+        let spawnTimer = 0;
+        let coinTimer = 0;
+        let signTimer = 0;
+        let popupTimeout = null;
+
+        // Kontroller
+        const keys = { left: false, right: false, up: false, down: false };
+
+        function resizeCanvas() {
+            canvas.width = Math.min(window.innerWidth, 500);
+            canvas.height = window.innerHeight;
+            roadWidth = Math.min(canvas.width - 44, 380);
+            roadX = (canvas.width - roadWidth) / 2;
+            laneWidth = roadWidth / laneCount;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // Klavye Olayları (PC modu)
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
+            if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
+            if (e.key === 'f' || e.key === 'F' || e.key === ' ') {
+                if (!e.repeat && gameState === 'playing') triggerFlash();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+            if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
+            if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+        });
+
+        // Mobil Buton Olayları
+        function bindBtn(id, key) {
+            const el = document.getElementById(id);
+            const on = (e) => { e.preventDefault(); keys[key] = true; };
+            const off = (e) => { e.preventDefault(); keys[key] = false; };
+            el.addEventListener('mousedown', on);
+            el.addEventListener('mouseup', off);
+            el.addEventListener('mouseleave', off);
+            el.addEventListener('touchstart', on, { passive: false });
+            el.addEventListener('touchend', off, { passive: false });
+        }
+        bindBtn('btnLeft', 'left');
+        bindBtn('btnRight', 'right');
+        bindBtn('btnGas', 'up');
+        bindBtn('btnBrake', 'down');
+
+        const btnFlash = document.getElementById('btnFlash');
+        btnFlash.addEventListener('mousedown', (e) => { e.preventDefault(); if (gameState === 'playing') triggerFlash(); });
+        btnFlash.addEventListener('touchstart', (e) => { e.preventDefault(); if (gameState === 'playing') triggerFlash(); }, { passive: false });
+
+        // Ekranda parmak kaydırarak (Swipe) şerit değiştirme (Sadece mobil modda)
+        let touchStartX = null;
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'playing' || savedData.platform !== 'mobile') return;
+            touchStartX = e.touches[0].clientX;
+        }, { passive: true });
+        canvas.addEventListener('touchmove', (e) => {
+            if (gameState !== 'playing' || savedData.platform !== 'mobile' || touchStartX === null) return;
+            const currentX = e.touches[0].clientX;
+            const diffX = currentX - touchStartX;
+            if (diffX < -10) {
+                keys.left = true;
+                keys.right = false;
+            } else if (diffX > 10) {
+                keys.right = true;
+                keys.left = false;
+            }
+        }, { passive: true });
+        canvas.addEventListener('touchend', () => {
+            if (savedData.platform !== 'mobile') return;
+            touchStartX = null;
+            keys.left = false;
+            keys.right = false;
+        });
+
+        function setPlatform(plat) {
+            savedData.platform = plat;
+            saveProgress();
+            updateMenuUI();
+        }
+
+        function setTimeMode(mode) {
+            savedData.timeMode = mode;
+            saveProgress();
+            updateMenuUI();
+        }
+
+        function setDifficulty(diff) {
+            savedData.difficulty = diff;
+            saveProgress();
+            updateMenuUI();
+        }
+
+        function triggerFlash() {
+            player.flashTimer = 14;
+            for (let t of traffic) {
+                if (t.y < player.y && t.y > player.y - 260 && Math.abs((t.x + t.w / 2) - (player.x + player.w / 2)) < laneWidth * 0.75) {
+                    t.flashCount = (t.flashCount || 0) + 1;
+                    if (t.flashCount >= 3 && !t.isAngry) {
+                        t.isAngry = true;
+                        t.angryTimer = 360;
+                        showPopup('😡 SÜRÜCÜ SİNİRLENDİ! PEŞİNDE!', 'text-red-400');
+                    }
+                }
+            }
+        }
+
+        function buyOrSelectCar(carId) {
+            const car = CARS.find(c => c.id === carId);
+            if (!car) return;
+            if (savedData.owned.includes(carId)) {
+                savedData.selected = carId;
+                saveProgress();
+                updateMenuUI();
+            } else if (savedData.money >= car.price) {
+                savedData.money -= car.price;
+                savedData.owned.push(carId);
+                savedData.selected = carId;
+                saveProgress();
+                updateMenuUI();
+            }
+        }
+
+        function updateMenuUI() {
+            document.getElementById('menuMoney').textContent = savedData.money + '₺';
+            document.getElementById('menuHighScore').textContent = Math.floor(savedData.highScore);
+
+            // PC / Mobil buton stilleri
+            const platPc = document.getElementById('plat-pc');
+            const platMob = document.getElementById('plat-mobile');
+            if (savedData.platform === 'pc') {
+                platPc.className = 'py-2 rounded-xl text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300';
+                platMob.className = 'py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300';
+            } else {
+                platMob.className = 'py-2 rounded-xl text-xs font-bold border border-emerald-400 bg-emerald-500/20 text-emerald-300';
+                platPc.className = 'py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300';
+            }
+
+            ['light', 'normal', 'chaos'].forEach(d => {
+                const btn = document.getElementById('diff-' + d);
+                if (savedData.difficulty === d) {
+                    btn.className = 'py-2 rounded-xl text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300';
+                } else {
+                    btn.className = 'py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300';
+                }
+            });
+
+            ['day', 'night'].forEach(m => {
+                const btn = document.getElementById('mode-' + m);
+                if (savedData.timeMode === m) {
+                    btn.className = 'py-2 rounded-xl text-xs font-bold border border-amber-400 bg-amber-500/20 text-amber-300';
+                } else {
+                    btn.className = 'py-2 rounded-xl text-xs font-bold border border-slate-600 bg-slate-800 text-slate-300';
+                }
+            });
+
+            // Araba Listesi
+            const carList = document.getElementById('carList');
+            carList.innerHTML = '';
+            CARS.forEach(car => {
+                const isOwned = savedData.owned.includes(car.id);
+                const isSelected = savedData.selected === car.id;
+                const canAfford = savedData.money >= car.price;
+
+                const div = document.createElement('div');
+                div.className = `flex items-center justify-between p-2.5 rounded-xl border ${isSelected ? 'border-amber-400 bg-amber-500/10' : 'border-slate-700 bg-slate-800'}`;
+                div.innerHTML = `
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 h-12 rounded-md border border-slate-500 flex items-center justify-center relative" style="background:${car.color}">
+                            <div class="w-1.5 h-full" style="background:${car.accent}"></div>
+                        </div>
+                        <div>
+                            <div class="text-sm font-bold text-white">${car.name}</div>
+                            <div class="text-[10px] text-slate-400">Hız: ${Math.round(car.maxSpeed * 15)} km/s</div>
+                        </div>
+                    </div>
+                    <button onclick="buyOrSelectCar('${car.id}')" class="px-3 py-1.5 rounded-lg text-xs font-black transition ${
+                        isSelected
+                            ? 'bg-amber-400 text-slate-950'
+                            : isOwned
+                                ? 'bg-slate-600 text-white hover:bg-slate-500'
+                                : canAfford
+                                    ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
+                                    : 'bg-slate-700 text-slate-400 cursor-not-allowed'
+                    }">
+                        ${isSelected ? 'SEÇİLİ' : isOwned ? 'SEÇ' : car.price + '₺'}
+                    </button>
+                `;
+                carList.appendChild(div);
+            });
+        }
+
+        function startGame() {
+            gameState = 'playing';
+            traffic = [];
+            coins = [];
+            speedSigns = [];
+            police = { active: false, x: roadX + roadWidth / 2 - 22, y: canvas.height + 120, w: 44, h: 80, timer: 0, sirenTimer: 0 };
+
+            score = 0;
+            runMoney = 0;
+            spawnTimer = 0;
+            coinTimer = 0;
+            signTimer = 220;
+
+            player.x = roadX + roadWidth / 2 - player.w / 2;
+            player.y = canvas.height - 150;
+            player.speed = 6;
+            player.angle = 0;
+            player.flashTimer = 0;
+
+            keys.left = false;
+            keys.right = false;
+            keys.up = false;
+            keys.down = false;
+
+            document.getElementById('mainMenu').classList.add('hidden');
+            document.getElementById('gameOverMenu').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('policeBadge').classList.add('hidden');
+
+            if (savedData.platform === 'mobile') {
+                document.getElementById('mobileControls').classList.remove('hidden');
+            } else {
+                document.getElementById('mobileControls').classList.add('hidden');
+            }
+        }
+
+        function openMenu() {
+            gameState = 'menu';
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('mobileControls').classList.add('hidden');
+            document.getElementById('gameOverMenu').classList.add('hidden');
+            document.getElementById('mainMenu').classList.remove('hidden');
+            updateMenuUI();
+        }
+
+        function gameOver(title, subtitle) {
+            gameState = 'gameover';
+            savedData.money += runMoney;
+            if (score > savedData.highScore) savedData.highScore = Math.floor(score);
+            saveProgress();
+
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('mobileControls').classList.add('hidden');
+            document.getElementById('gameOverTitle').textContent = title || 'KAZA YAPTIN!';
+            document.getElementById('gameOverSubtitle').textContent = subtitle || 'Tekrar dene!';
+            document.getElementById('finalScore').textContent = Math.floor(score);
+            document.getElementById('finalMoney').textContent = '+' + runMoney + '₺';
+            document.getElementById('gameOverMenu').classList.remove('hidden');
+        }
+
+        function showPopup(text, colorClass) {
+            const el = document.getElementById('popupMsg');
+            el.textContent = text;
+            el.className = `fixed top-24 left-1/2 -translate-x-1/2 font-black text-xl drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] pointer-events-none z-20 text-center whitespace-nowrap ${colorClass || 'text-yellow-300'}`;
+            el.classList.remove('hidden');
+            if (popupTimeout) clearTimeout(popupTimeout);
+            popupTimeout = setTimeout(() => {
+                el.classList.add('hidden');
+            }, 1300);
+        }
+
+        function spawnTraffic() {
+            const lane = Math.floor(Math.random() * laneCount);
+            const colors = ['#ef4444', '#22c55e', '#3b82f6', '#eab308', '#a855f7', '#ec4899', '#cbd5e1'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            const isBadDriver = Math.random() < 0.28;
+            const w = 40;
+            const h = 72;
+            const x = roadX + lane * laneWidth + (laneWidth - w) / 2;
+
+            traffic.push({
+                x: x,
+                y: -100,
+                w: w,
+                h: h,
+                color: color,
+                speed: 3 + Math.random() * 2.8,
+                passed: false,
+                isBadDriver: isBadDriver,
+                wobblePhase: Math.random() * Math.PI * 2,
+                laneChangeTimer: 80 + Math.random() * 100,
+                targetX: x,
+                flashCount: 0,
+                isAngry: false,
+                angryTimer: 0
+            });
+        }
+
+        function spawnCoin() {
+            const lane = Math.floor(Math.random() * laneCount);
+            const x = roadX + lane * laneWidth + laneWidth / 2;
+            coins.push({ x: x, y: -30, r: 12 });
+        }
+
+        function spawnSpeedSign() {
+            const limits = [80, 100, 120, 140];
+            const limit = limits[Math.floor(Math.random() * limits.length)];
+            speedSigns.push({
+                x: roadX + roadWidth + 22,
+                y: -50,
+                limit: limit,
+                checked: false
+            });
+        }
+
+        function startPoliceChase() {
+            if (police.active) return;
+            police.active = true;
+            police.x = player.x;
+            police.y = canvas.height + 90;
+            police.timer = 450; // ~7.5 saniye
+            document.getElementById('policeBadge').classList.remove('hidden');
+            showPopup('🚨 HIZ SINIRINI AŞTIN! KAÇ!', 'text-red-500');
+        }
+
+        function checkCollision(a, b) {
+            return (
+                a.x + 4 < b.x + b.w - 4 &&
+                a.x + a.w - 4 > b.x + 4 &&
+                a.y + 4 < b.y + b.h - 4 &&
+                a.y + a.h - 4 > b.y + 4
+            );
+        }
+
+        function drawRoundedRect(x, y, w, h, r) {
+            ctx.beginPath();
+            ctx.moveTo(x + r, y);
+            ctx.lineTo(x + w - r, y);
+            ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+            ctx.lineTo(x + w, y + h - r);
+            ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+            ctx.lineTo(x + r, y + h);
+            ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+            ctx.lineTo(x, y + r);
+            ctx.quadraticCurveTo(x, y, x + r, y);
+            ctx.closePath();
+        }
+
+        function drawRoad() {
+            const isNight = savedData.timeMode === 'night';
+            // Kenar Çimen/Toprak
+            ctx.fillStyle = isNight ? '#064e3b' : '#15803d';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Asfalt
+            ctx.fillStyle = isNight ? '#1e293b' : '#334155';
+            ctx.fillRect(roadX, 0, roadWidth, canvas.height);
+
+            // Kenar Çizgileri
+            ctx.fillStyle = isNight ? '#94a3b8' : '#e2e8f0';
+            ctx.fillRect(roadX, 0, 5, canvas.height);
+            ctx.fillRect(roadX + roadWidth - 5, 0, 5, canvas.height);
+
+            // Şerit Çizgileri
+            ctx.fillStyle = isNight ? '#cbd5e1' : '#facc15';
+            const dashH = 40;
+            const gapH = 35;
+            const total = dashH + gapH;
+            const startY = (roadOffset % total) - total;
+
+            for (let l = 1; l < laneCount; l++) {
+                const lx = roadX + l * laneWidth - 2;
+                for (let y = startY; y < canvas.height + total; y += total) {
+                    ctx.fillRect(lx, y, 4, dashH);
+                }
+            }
+        }
+
+        function drawCar(x, y, w, h, color, accent, isPlayer, angle) {
+            ctx.save();
+            ctx.translate(x + w / 2, y + h / 2);
+            ctx.rotate(angle || 0);
+
+            const isNight = savedData.timeMode === 'night';
+            const flashing = isPlayer && player.flashTimer > 0;
+
+            // Far hüzmesi (Gece veya selektör atarken)
+            if (isNight || flashing) {
+                const beamLen = flashing ? 220 : 120;
+                const beamAlpha = flashing ? 0.55 : 0.25;
+                const grad = ctx.createLinearGradient(0, -h / 2, 0, -h / 2 - beamLen);
+                grad.addColorStop(0, `rgba(254, 249, 195, ${beamAlpha})`);
+                grad.addColorStop(1, 'rgba(254, 249, 195, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(-w / 2 + 4, -h / 2);
+                ctx.lineTo(-w / 2 - 26, -h / 2 - beamLen);
+                ctx.lineTo(w / 2 + 26, -h / 2 - beamLen);
+                ctx.lineTo(w / 2 - 4, -h / 2);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Gölge
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            drawRoundedRect(-w / 2 + 3, -h / 2 + 5, w, h, 14);
+            ctx.fill();
+
+            // Gövde (Bombeli / Yuvarlak)
+            ctx.fillStyle = color;
+            drawRoundedRect(-w / 2, -h / 2, w, h, 14);
+            ctx.fill();
+
+            // Yarış Şeridi (Sadece oyuncuda)
+            if (isPlayer) {
+                ctx.fillStyle = accent;
+                ctx.fillRect(-4, -h / 2 + 2, 8, h - 4);
+            }
+
+            // Ön & Arka Cam
+            ctx.fillStyle = '#0f172a';
+            drawRoundedRect(-w / 2 + 6, -h / 2 + 15, w - 12, 16, 6);
+            ctx.fill();
+            drawRoundedRect(-w / 2 + 7, h / 2 - 20, w - 14, 11, 5);
+            ctx.fill();
+
+            // Tavan
+            ctx.fillStyle = color;
+            drawRoundedRect(-w / 2 + 8, -h / 2 + 28, w - 16, 20, 6);
+            ctx.fill();
+
+            // Ön Farlar
+            ctx.fillStyle = flashing ? '#ffffff' : '#fef08a';
+            drawRoundedRect(-w / 2 + 5, -h / 2 + 2, 9, 5, 2);
+            ctx.fill();
+            drawRoundedRect(w / 2 - 14, -h / 2 + 2, 9, 5, 2);
+            ctx.fill();
+
+            // Arka Stoplar
+            ctx.fillStyle = '#ef4444';
+            drawRoundedRect(-w / 2 + 5, h / 2 - 6, 10, 4, 2);
+            ctx.fill();
+            drawRoundedRect(w / 2 - 15, h / 2 - 6, 10, 4, 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function drawPoliceCar(x, y, w, h, sirenTimer) {
+            ctx.save();
+            ctx.translate(x + w / 2, y + h / 2);
+
+            // Gövde
+            ctx.fillStyle = '#0f172a';
+            drawRoundedRect(-w / 2, -h / 2, w, h, 14);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            drawRoundedRect(-w / 2 + 3, -h / 2 + 20, w - 6, 36, 8);
+            ctx.fill();
+
+            // Çakar Işıkları
+            const redOn = Math.floor(sirenTimer / 8) % 2 === 0;
+            ctx.fillStyle = redOn ? '#ef4444' : '#3b82f6';
+            drawRoundedRect(-w / 2 + 6, -4, w / 2 - 7, 8, 3);
+            ctx.fill();
+            ctx.fillStyle = redOn ? '#3b82f6' : '#ef4444';
+            drawRoundedRect(1, -4, w / 2 - 7, 8, 3);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function loop() {
+            requestAnimationFrame(loop);
+
+            drawRoad();
+
+            if (gameState !== 'playing') {
+                roadOffset += 3;
+                return;
+            }
+
+            const car = CARS.find(c => c.id === savedData.selected) || CARS[0];
+            if (player.flashTimer > 0) player.flashTimer--;
+
+            // Hız Kontrolü
+            if (keys.up) {
+                player.speed = Math.min(car.maxSpeed, player.speed + car.accel);
+            } else if (keys.down) {
+                player.speed = Math.max(3, player.speed - 0.3);
+            } else {
+                player.speed = Math.max(5.5, player.speed - 0.05);
+            }
+
+            const kmh = Math.round(player.speed * 15);
+            roadOffset += player.speed;
+            score += player.speed * 0.15;
+
+            // Sağa Sola Hareket
+            player.angle = 0;
+            if (keys.left) {
+                player.x -= car.handling;
+                player.angle = -0.09;
+            }
+            if (keys.right) {
+                player.x += car.handling;
+                player.angle = 0.09;
+            }
+            player.x = Math.max(roadX + 6, Math.min(roadX + roadWidth - player.w - 6, player.x));
+
+            // Spawn İşlemleri
+            const spawnRate = savedData.difficulty === 'light' ? 75 : savedData.difficulty === 'chaos' ? 32 : 52;
+            spawnTimer++;
+            if (spawnTimer >= spawnRate) {
+                spawnTraffic();
+                spawnTimer = 0;
+            }
+
+            coinTimer++;
+            if (coinTimer >= 95) {
+                spawnCoin();
+                coinTimer = 0;
+            }
+
+            signTimer--;
+            if (signTimer <= 0) {
+                spawnSpeedSign();
+                signTimer = 380;
+            }
+
+            // Hız Tabelaları
+            for (let i = speedSigns.length - 1; i >= 0; i--) {
+                const s = speedSigns[i];
+                s.y += player.speed;
+
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(s.x - 2, s.y + 18, 4, 24);
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, 18, 0, Math.PI * 2);
+                ctx.fillStyle = '#ffffff';
+                ctx.fill();
+                ctx.lineWidth = 4;
+                ctx.strokeStyle = '#dc2626';
+                ctx.stroke();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(s.limit, s.x, s.y);
+
+                if (!s.checked && s.y >= player.y) {
+                    s.checked = true;
+                    if (kmh > s.limit) startPoliceChase();
+                }
+                if (s.y > canvas.height + 60) speedSigns.splice(i, 1);
+            }
+
+            // Altınlar
+            for (let i = coins.length - 1; i >= 0; i--) {
+                const c = coins[i];
+                c.y += player.speed;
+
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+                ctx.fillStyle = '#facc15';
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#a16207';
+                ctx.stroke();
+                ctx.fillStyle = '#713f12';
+                ctx.font = 'bold 12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('₺', c.x, c.y);
+
+                const coinBox = { x: c.x - c.r, y: c.y - c.r, w: c.r * 2, h: c.r * 2 };
+                if (checkCollision(player, coinBox)) {
+                    runMoney += 25;
+                    coins.splice(i, 1);
+                    showPopup('+25₺', 'text-emerald-400');
+                } else if (c.y > canvas.height + 30) {
+                    coins.splice(i, 1);
+                }
+            }
+
+            // Trafik Araçları
+            for (let i = traffic.length - 1; i >= 0; i--) {
+                const t = traffic[i];
+                if (t.isAngry) {
+                    t.angryTimer--;
+                    const targetY = player.y - 10;
+                    t.y += (targetY - t.y) * 0.03;
+                    t.x += (player.x - t.x) * 0.035;
+                    t.x = Math.max(roadX + 6, Math.min(roadX + roadWidth - t.w - 6, t.x));
+                    if (t.angryTimer <= 0) t.isAngry = false;
+                } else {
+                    t.y += player.speed - t.speed;
+                }
+
+                let angle = 0;
+                if (t.isBadDriver && !t.isAngry) {
+                    t.wobblePhase += 0.08;
+                    t.laneChangeTimer--;
+                    if (t.laneChangeTimer <= 0) {
+                        const newLane = Math.floor(Math.random() * laneCount);
+                        t.targetX = roadX + newLane * laneWidth + (laneWidth - t.w) / 2;
+                        t.laneChangeTimer = 90 + Math.random() * 120;
+                    }
+                    const dx = t.targetX - t.x;
+                    t.x += Math.sign(dx) * Math.min(Math.abs(dx), 1.6) + Math.sin(t.wobblePhase) * 0.7;
+                    t.x = Math.max(roadX + 6, Math.min(roadX + roadWidth - t.w - 6, t.x));
+                    angle = Math.sin(t.wobblePhase) * 0.1;
+                }
+
+                drawCar(t.x, t.y, t.w, t.h, t.color, '#000', false, angle);
+
+                if (t.isAngry) {
+                    ctx.font = '18px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('😡', t.x + t.w / 2, t.y - 12);
+                } else if (t.isBadDriver) {
+                    ctx.font = '16px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('⚠️', t.x + t.w / 2, t.y - 10);
+                }
+
+                if (checkCollision(player, t)) {
+                    gameOver(t.isAngry ? 'DAYAK YEDİN!' : 'KAZA YAPTIN!', t.isAngry ? 'Sinirli sürücüye çok selektör attın!' : 'Trafiğe çarptın, tekrar dene!');
+                    break;
+                }
+
+                if (!t.passed && t.y > player.y + player.h) {
+                    t.passed = true;
+                    if (Math.abs(t.x - player.x) < laneWidth * 1.1) {
+                        runMoney += 50;
+                        showPopup('MAKAS! +50₺', 'text-amber-300');
+                    }
+                }
+
+                if (t.y > canvas.height + 100) traffic.splice(i, 1);
+            }
+
+            // Polis Kovalamacası
+            if (police.active && gameState === 'playing') {
+                police.sirenTimer++;
+                police.timer--;
+                police.x += (player.x - police.x) * 0.04;
+
+                if (kmh > 130) {
+                    police.y += (player.y + 115 - police.y) * 0.05;
+                } else {
+                    police.y -= 1.2;
+                }
+
+                drawPoliceCar(police.x, police.y, police.w, police.h, police.sirenTimer);
+
+                if (checkCollision(player, police)) {
+                    gameOver('YAKALANDIN!', 'Polis seni durdurdu!');
+                } else if (police.timer <= 0) {
+                    police.active = false;
+                    document.getElementById('policeBadge').classList.add('hidden');
+                    runMoney += 150;
+                    showPopup('POLİSTEN KAÇTIN! +150₺', 'text-emerald-400');
+                }
+            }
+
+            // Oyuncu Aracı
+            drawCar(player.x, player.y, player.w, player.h, car.color, car.accent, true, player.angle);
+
+            // Gece Modu Hafif Karanlık Filtresi
+            if (savedData.timeMode === 'night') {
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.25)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // HUD Güncelle
+            document.getElementById('speedText').textContent = kmh;
+            document.getElementById('scoreText').textContent = Math.floor(score);
+            document.getElementById('moneyText').textContent = savedData.money + runMoney;
+        }
+
+        // Başlangıç
+        updateMenuUI();
+        loop();
+    </script>
+</body>
+</html>
